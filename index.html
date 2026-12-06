@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="ledger-build" content="20261206085335-62919490">
+<meta name="ledger-build" content="20261206090908-1d1860cf">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>효정한솔 결산</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -767,6 +767,7 @@ function capParse(data,gray,now){
     if(hm&&/^\d{3}(?:[,.]\d{3})*$/.test(am[1])){for(var q=kept.length-2;q>=0;q--){var qa=kept[q],qb=kept[q+1];
       if(qa.text.trim()===hm[1]&&qb.text.replace(/\s/g,'').indexOf(am[1].slice(0,3))===0){if(qb.bbox.x0-qa.bbox.x1<(qb.bbox.y1-qb.bbox.y0)*0.8)amHead=hm[1];break;}}}
     var name=capName(J.slice(0,am.index-(amHead?amHead.length+1:0)));if(!name)return;
+    if(/^(할인|무이자|혜택|적립|포인트)$/.test(name.replace(/\s/g,'')))return;
     if(!cur){skipNoDate++;return;}
     if(parseInt((amHead+am[1]).replace(/[,.]/g,''),10)===0){skipCancel++;last=null;return;}
     /* 금액 글자의 위치: 줄 끝에서부터 금액 문자열이 다 들어올 때까지 */
@@ -840,10 +841,14 @@ function capFile(file){
   rd.readAsDataURL(file);
 }
 function capSave(){
-  var c=S.cap,byYm={},n=0,bad=0,learn={},ln=0;if(!c)return;
+  var c=S.cap,byYm={},n=0,bad=0,learn={},ln=0,firstBad=null;if(!c)return;
   c.rows.forEach(function(r){
-    if(!r.on)return;
-    var a=parseAmounts(r.a);if(!a||a.length!==1||!(a[0]>0)||!/^\d{4}-\d{2}-\d{2}$/.test(r.d)||!r.m.trim()||!r.cid){bad++;return;}
+    r.err='';if(!r.on)return;
+    var a=parseAmounts(r.a),why=[];
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(r.d))why.push('날짜가 비어 있어요');
+    if(!a||a.length!==1)why.push(String(r.a).trim()?'금액을 숫자로 읽을 수 없어요':'금액이 비어 있어요');else if(!(a[0]>0))why.push('금액이 0원이에요');
+    if(!r.m.trim())why.push('가맹점 이름이 비어 있어요');if(!r.cid)why.push('카테고리를 골라 주세요');
+    if(why.length){r.err=why.join(' · ');if(!bad)firstBad=r;bad++;return;}
     var amt=a[0],k=Math.max(1,r.inst||1),per=Math.floor(amt/k),ym0=r.d.slice(0,7);
     /* 회차가 적힌 할부(모니모): 금액이 회차별 청구액이므로 나누지 않고, 이번 회차부터 마지막 회차까지 같은 금액으로 넣는다 */
     var from=r.instK?r.instK-1:0;if(r.instK)per=amt;
@@ -854,7 +859,11 @@ function capSave(){
     }
     n++;if(r.picked&&!r.corp){learn[r.m.trim()]=r.cid;ln++;}
   });
-  if(bad){toast('넣기로 한 줄 중 '+bad+'건은 날짜·이름·금액이 비어 있거나 잘못됐어요. 고치거나 체크를 풀어 주세요.');return;}
+  if(bad){
+    /* 어느 줄이 왜 안 되는지: 그 줄에 빨간 표시를 달고 첫 줄로 화면을 옮긴다 */
+    var bi=c.rows.indexOf(firstBad);
+    toast((firstBad.m.trim()||'이름 없는 줄')+': '+firstBad.err+(bad>1?' (외 '+(bad-1)+'건)':'')+'. 빨갛게 표시한 줄을 고치거나 체크를 풀어 주세요.');
+    schedule();setTimeout(function(){var el=document.getElementById('cp-row-'+bi);if(el&&el.scrollIntoView)el.scrollIntoView({block:'center'});},60);return;}
   if(!n){toast('넣을 줄을 하나 이상 골라 주세요.');return;}
   Object.keys(byYm).forEach(function(ym){saveDoc('months/'+ym,{items:byYm[ym]});});
   if(ln)saveDoc('config/rules',{m:learn});
@@ -872,13 +881,13 @@ function viewCap(){
   var on=0,sum=0;c.rows.forEach(function(r){if(r.on){on++;var a=parseAmounts(r.a);if(a&&a.length===1)sum+=a[0];}});
   h+='<div class="ghead">읽은 내역 '+c.rows.length+'건'+(c.skipCancel?' · 취소된 '+c.skipCancel+'건은 뺐어요':'')+(c.skipNoDate?' · 날짜를 알 수 없는 '+c.skipNoDate+'건은 뺐어요':'')+'</div>';
   c.rows.forEach(function(r,i){
-    h+='<div class="caprow'+(r.on?'':' off')+'"><label class="chk"><input type="checkbox" id="cp-on-'+i+'" data-ch="cap-on" data-i="'+i+'"'+(r.on?' checked':'')+'><span>넣기</span></label>'+
+    h+='<div id="cp-row-'+i+'" class="caprow'+(r.on?'':' off')+'"'+(r.err&&r.on?' style="outline:2px solid var(--bad,#d9534f);outline-offset:-2px"':'')+'><label class="chk"><input type="checkbox" id="cp-on-'+i+'" data-ch="cap-on" data-i="'+i+'"'+(r.on?' checked':'')+'><span>넣기</span></label>'+
       '<div class="capb">'+(r.img?'<img src="'+r.img+'" alt="캡처에서 잘라낸 줄">':'')+
       '<div class="capf"><input type="date" id="cp-d-'+i+'" aria-label="이용일" value="'+esc(r.d)+'" data-ch="cap-f" data-f="d" data-i="'+i+'">'+
       '<input class="num" id="cp-a-'+i+'" inputmode="numeric" aria-label="금액" placeholder="금액" value="'+esc(r.a===''?'':won(+String(r.a).replace(/,/g,'')||0))+'" data-ch="cap-f" data-f="a" data-i="'+i+'">'+
       '<input id="cp-m-'+i+'" aria-label="가맹점" value="'+esc(r.m)+'" data-ch="cap-f" data-f="m" data-i="'+i+'">'+
       catSelect('id="cp-c-'+i+'" aria-label="카테고리" data-ch="cap-f" data-f="cid" data-i="'+i+'"',r.cid)+'</div>'+
-      '<div class="small muted">'+esc((r.t?r.t+' ':'')+(r.inst>1?'· 할부 '+r.inst+'개월 '+(r.instK?'중 '+r.instK+'회차(회차별 청구액) ':''):''))+(r.flag?'<span class="tag warn">'+esc(r.flag)+'</span> ':'')+(r.corp?'<span class="tag">법인카드</span>':'')+'</div></div></div>';
+      '<div class="small muted">'+esc((r.t?r.t+' ':'')+(r.inst>1?'· 할부 '+r.inst+'개월 '+(r.instK?'중 '+r.instK+'회차(회차별 청구액) ':''):''))+(r.err&&r.on?'<span class="tag warn" style="color:var(--bad,#d9534f);border-color:currentColor">'+esc(r.err)+'</span> ':'')+(r.flag?'<span class="tag warn">'+esc(r.flag)+'</span> ':'')+(r.corp?'<span class="tag">법인카드</span>':'')+'</div></div></div>';
   });
   if(!c.rows.length)h+='<div class="pad muted">읽은 내역이 없어요. 다른 캡처를 골라 보세요.</div>';
   h+='<div class="pad" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn" data-act="cap-save"'+(on?'':' disabled')+'>'+on+'건 넣기</button><span class="num">합계 '+won(sum)+'원</span>'+
@@ -889,7 +898,7 @@ function capChange(k,t,d){
   var c=S.cap;if(!c)return;
   if(k==='cap-file'){capFile(t.files&&t.files[0]);return;}
   if(k==='cap-who')c.who=t.value;else if(k==='cap-card')c.card=t.value;
-  else{var r=c.rows[+d.i];if(!r)return;if(k==='cap-on')r.on=t.checked;else if(k==='cap-f'){r[d.f]=t.value;if(d.f==='cid')r.picked=true;}}
+  else{var r=c.rows[+d.i];if(!r)return;if(k==='cap-on')r.on=t.checked;else if(k==='cap-f'){r[d.f]=t.value;r.err='';if(d.f==='cid')r.picked=true;}}
   schedule();
 }
 
