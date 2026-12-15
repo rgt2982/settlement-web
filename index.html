@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="ledger-build" content="20261215065702-d8c74966">
+<meta name="ledger-build" content="20261215070228-45dc74d6">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>효정한솔 결산</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1191,6 +1191,9 @@ function viewCap(){
   h+='<div class="formgrid"><label>누구 카드<select id="cap-who" data-ch="cap-who">'+names.map(function(n){return '<option'+(n===c.who?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select></label>'+
     '<label>카드 이름<input id="cap-card" class="w-m" list="cap-cards" autocomplete="off" placeholder="예: 삼성" value="'+esc(c.card)+'" data-ch="cap-card"><datalist id="cap-cards"><option value="하나"><option value="국민"><option value="삼성"><option value="현대"></datalist></label>'+
     '<label class="w-l">'+(c.step==='review'?'캡처 더 추가 (여러 장 가능)':'캡처 고르기 (여러 장 가능)')+'<input type="file" id="cap-file" accept="image/*" multiple data-ch="cap-file"></label></div>';
+  /* 폰 앱이 예전 버전이면(여러 장 고르기는 앱 자체가 바뀌어야 된다) 새로 설치하라고 알린다 */
+  if(/^file:\/\/\/android_asset\//.test(location.href)&&!/SettleApp\/\d+/.test(navigator.userAgent))
+    h+='<div class="pad small" style="color:#e0a800"><strong>지금 앱은 예전 버전이라 캡처를 한 장씩만 고를 수 있어요.</strong> 여러 장을 한 번에 고르려면 새 앱(APK)을 설치해 주세요. 그 전까지는 한 장 넣은 뒤 \'캡처 더 추가\'로 이어서 넣으면 돼요.</div>';
   if(c.step!=='review')return h+'<div class="pad small muted">날짜, 가맹점, 금액이 보이는 전표 목록 화면을 캡처해서 고르세요. 목록이 길면 아래로 넘기며 여러 장 찍어 한 번에 골라도 돼요(겹친 줄은 한 번만 들어가요). 읽은 결과를 한 줄씩 확인한 뒤 저장해요. 취소된 건과 이미 들어와 있는 건은 알아서 빼요.</div></section>';
   var on=0,sum=0,nfx=0;c.rows.forEach(function(r){if(r.on){on++;var a=parseAmounts(r.a);if(a&&a.length===1)sum+=a[0];}else if(r.fix)nfx++;});
   h+='<div class="ghead">읽은 내역 '+c.rows.length+'건'+(c.skipCancel?' · 취소된 '+c.skipCancel+'건은 뺐어요':'')+(c.skipNoDate?' · 날짜를 알 수 없는 '+c.skipNoDate+'건은 뺐어요':'')+(c.skipEdge?' · 캡처 끝에서 잘린 '+c.skipEdge+'줄은 뺐어요(다음 캡처에 있으면 거기서 들어가요)':'')+'</div>';
