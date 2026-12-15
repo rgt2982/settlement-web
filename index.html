@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="ledger-build" content="20261215054820-1a58be23">
+<meta name="ledger-build" content="20261215060734-5e3457fe">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>효정한솔 결산</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -839,7 +839,7 @@ function capStruck(gray,b){
 /* 인식 결과(줄·단어·위치)에서 전표를 뽑는다. 카드 앱이 달라도 통하도록 화면 모양이 아니라 줄의 성격으로 가른다:
    날짜 줄(2026.11.16 / 08월31일) → 그 아래 "가맹점 … 금액원" 줄 → 그 아래 "시각 | 카드 | 일시불" 줄. */
 /* 한글 인식으로 읽은 조각이 영문을 깨뜨린 것 같은지: 완성 한글이 없고, 숫자·쉼표만도 아니고, 영문자나 엉뚱한 기호·낱자모가 섞여 있음 */
-function latinBad(t){t=String(t||'').replace(/^[_\s]+|[_\s]+$/g,'');if(t.length<2||/[가-힣]/.test(t)||/^[\d,.\-()]+$/.test(t))return false;
+function latinBad(t){t=String(t||'').replace(/^[_\s]+|[_\s]+$/g,'');if(t.length<(/^[ㄱ-ㅣ]$/.test(t)?1:2)||/[가-힣]/.test(t)||/^[\d,.\-()]+$/.test(t))return false;
   return /[A-Za-z&@#$%*<>『』「」\[\]{}|\\~^ㄱ-ㅣＡ-Ｚａ-ｚ]/.test(t);}
 function capParse(data,gray,now,ctx){
   var lines=[];
@@ -862,7 +862,17 @@ function capParse(data,gray,now,ctx){
   var ny=now.getFullYear(),nm=now.getMonth()+1;
   function mkDate(y,m,d){m=+m;d=+d;if(!(m>=1&&m<=12&&d>=1&&d<=31))return null;return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');}
   function guessYear(m){return year||((+m>nm+1)?ny-1:ny);}
+  function dateOf(C){var dm=/^(20\d{2})[.\-\/]?(\d{2})[.\-\/]?(\d{2})(\(.\)|.요일)?$/.exec(C);
+    if(dm)return mkDate(dm[1],dm[2],dm[3]);
+    if((dm=/^(\d{1,2})월(\d{1,2})일/.exec(C)))return mkDate(guessYear(dm[1]),dm[1],dm[2]);
+    if((dm=/^(\d{1,2})[.\/](\d{1,2})(\(.\)|.요일)?$/.exec(C)))return mkDate(guessYear(dm[1]),dm[1],dm[2]);
+    if((dm=/^(\d{2})\.(\d{1,2})\.(\d{1,2})\.?(\(.{0,2}\)?|.요일)?$/.exec(C)))return mkDate(2000+(+dm[1]),dm[2],dm[3]); /* 현대카드 "26. 5. 19 (화)" */
+    return null;}
+  var total=null;
   lines.forEach(function(l,idx){
+    var F=l.text.replace(/\s/g,'');
+    if(!/\d원$/.test(F)){var fd=dateOf(F);if(fd){cur=fd;carried=false;last=null;prevText='';return;}}
+    else{var tt=/^총(\d+)건(\d{1,3}(?:[,.]\d{3})+|\d+)원$/.exec(F);if(tt){total={n:+tt[1],a:parseInt(tt[2].replace(/[,.]/g,''),10)};prevText='';return;}}
     var kept=l.words.filter(function(w){return w.bbox.x1>textX-6;});if(!kept.length)return;
     /* 띄어쓰기는 인식기가 낸 줄 글자(l.text)를 따른다(단어 조각은 한글을 글자마다 자른다). 아이콘에서 나온 앞머리 글자만 잘라 낸다. */
     var junk=l.words.slice(0,l.words.length-kept.length).map(function(w){return w.text.replace(/\s/g,'');}).join(''),J=l.text,ji=0,ci=0;
@@ -882,11 +892,7 @@ function capParse(data,gray,now,ctx){
     J=J.replace(/(\d)[,.]{2,}(\d{3})(?!\d)/g,'$1,$2'); /* "17,.770" */
     var am=/(\d{1,3}(?:[,.]\d{3})+|\d+)\s*원$/.exec(J)||/(\d{1,3}(?:[,.]\d{3})+)\s*권$/.exec(J);
     if(!am){
-      var dm=/^(20\d{2})[.\-\/]?(\d{2})[.\-\/]?(\d{2})(\(.\)|.요일)?$/.exec(C),dd=null;
-      if(dm)dd=mkDate(dm[1],dm[2],dm[3]);
-      else if((dm=/^(\d{1,2})월(\d{1,2})일/.exec(C)))dd=mkDate(guessYear(dm[1]),dm[1],dm[2]);
-      else if((dm=/^(\d{1,2})[.\/](\d{1,2})(\(.\)|.요일)?$/.exec(C)))dd=mkDate(guessYear(dm[1]),dm[1],dm[2]);
-      else if((dm=/^(\d{2})\.(\d{1,2})\.(\d{1,2})\.?(\(.{0,2}\)?|.요일)?$/.exec(C)))dd=mkDate(2000+(+dm[1]),dm[2],dm[3]); /* 현대카드 "26. 5. 19 (화)" */
+      var dd=dateOf(C);
       if(dd){cur=dd;carried=false;last=null;prevText='';return;}
       var tm=timeRe.exec(J);
       if(tm&&+tm[1]<24&&+tm[2]<60){
@@ -896,10 +902,13 @@ function capParse(data,gray,now,ctx){
         else if(cur){items.push({d:cur,t:t,m:prevText,a:null,sub:J,bad:true,idx:idx,y0:lines[idx-1]?Math.min(l.y0,lines[idx-1].y0):l.y0,y1:l.y1,corp:/기업|법인/.test(J)});}
         last=null;prevText='';return;
       }
-      if(last&&idx-last.idx===1&&!last.sub&&/[-−–]$/.test(last.m)&&!/일시불|할부|개월|카드|체크|신용|해외|적립|예정/.test(C)){last.m=capName(last.m+' '+J);last.y1=l.y1;last.idx=idx;prevText='';return;}
+      var under=!!last&&(/[_、]$/.test(last.mr||'')||/^_/.test(J));
+      if(last&&idx-last.idx===1&&!last.sub&&(/[-−–]$/.test(last.m)||under)&&J.length<=24&&!/일시불|할부|개월|카드|체크|신용|해외|적립|예정/.test(C)){last.m=capName(under?last.m.replace(/[\s_、]+$/,'')+'_'+J.replace(/^[_\s]+/,''):last.m+' '+J);last.y1=l.y1;last.idx=idx;prevText='';return;}
       /* 현대카드: 가맹점 줄 아래 "일시불 · 카드이름" / "할부 3개월 · …" 줄 */
       if(last&&idx-last.idx<=2&&!last.sub&&/일시불|할부|개월|카드|체크|신용|해외/.test(C)){
         last.sub=J;last.y1=l.y1;if(/취소/.test(C))last.cancel=true;if(/기업|법인/.test(C))last.corp=true;
+        var sd=/^(\d{2})\.(\d{1,2})\.(\d{1,2})(?:\s*(\d{1,2})\s*[:;]{1,2}\s*(\d{2})(?!\d))?/.exec(J);
+        if(sd){var sdd=mkDate(2000+(+sd[1]),sd[2],sd[3]);if(sdd&&(!last.d||last.carried)){last.d=sdd;last.carried=false;}if(sd[4]&&+sd[4]<24&&+sd[5]<60&&!last.t)last.t=sd[4].padStart(2,'0')+':'+sd[5];}
         var hk=/(\d+)개월\/(\d+)회차/.exec(C),hn=/(\d+)\s*개월/.exec(C);
         if(hk&&+hk[1]>1&&+hk[1]<=60&&+hk[2]>=1&&+hk[2]<=+hk[1]){last.inst=+hk[1];last.instK=+hk[2];}
         else if(hn&&+hn[1]>1)last.inst=Math.min(60,+hn[1]);
@@ -909,27 +918,36 @@ function capParse(data,gray,now,ctx){
     }
     prevText='';
     if(/이용금액|합계|한도|결제예정|청구/.test(J))return;
-    var pre=J.slice(0,am.index);
-    if(/[-−–]$/.test(pre)||/(할인|무이자|혜택|적립|포인트|이용\s*금액|청구\s*할인)\s*[-−–]\s*$/.test(pre)||/^\s*[-−–]\s*$/.test(pre))return;
+    var pre=J.slice(0,am.index),preN=pre.replace(/[-−–]$/,'');
+    var neg=/[-−–]$/.test(pre)&&/[가-힣A-Za-z]/.test(preN)&&!/할인|무이자|혜택|적립|포인트|캐시백|쿠폰|이용금액|청구/.test(preN.replace(/\s/g,''));
+    if(!neg&&/[-−–]$/.test(pre)||/(할인|무이자|혜택|적립|포인트|이용\s*금액|청구\s*할인)\s*[-−–]\s*$/.test(pre)||/^\s*[-−–]\s*$/.test(pre))return;
     /* "17 770 원": 앞 숫자 조각이 금액에 바로 붙어 있으면(가맹점 이름과 금액 사이처럼 떨어져 있지 않으면) 한 금액이다 */
     var amHead='',hm=/(?:^|\s)(\d{1,3}) $/.exec(J.slice(0,am.index));
     if(hm&&/^\d{3}(?:[,.]\d{3})*$/.test(am[1])){for(var q=kept.length-2;q>=0;q--){var qa=kept[q],qb=kept[q+1];
       if(qa.text.trim()===hm[1]&&qb.text.replace(/\s/g,'').indexOf(am[1].slice(0,3))===0){if(qb.bbox.x0-qa.bbox.x1<(qb.bbox.y1-qb.bbox.y0)*0.8)amHead=hm[1];break;}}}
-    var name=capName(J.slice(0,am.index-(amHead?amHead.length+1:0)));if(!name||/^[-−–\s]+$/.test(name))return;
+    var nraw0=J.slice(0,am.index-(amHead?amHead.length+1:0));if(neg)nraw0=nraw0.replace(/[-−–]$/,'');
+    var mr=nraw0.replace(/\s+$/,''),nraw=nraw0.replace(/[\s_.,、ㆍ|·]+$/,'');
+    var name=capName(nraw);if(!name||/^[-−–\s]+$/.test(name))return;
     if(/^(할인|무이자|혜택|적립|포인트)$/.test(name.replace(/\s/g,'')))return;
-    if(!cur){skipNoDate++;return;}
     if(parseInt((amHead+am[1]).replace(/[,.]/g,''),10)===0){skipCancel++;last=null;return;}
     /* 금액 글자의 위치: 줄 끝에서부터 금액 문자열이 다 들어올 때까지 */
     var want=amHead+am[0].replace(/\s/g,''),acc='',bx=null;
     for(var i=kept.length-1;i>=0&&acc.length<want.length;i--){var wb=kept[i].bbox;acc=kept[i].text.replace(/\s/g,'')+acc;bx=bx?{x0:Math.min(bx.x0,wb.x0),y0:Math.min(bx.y0,wb.y0),x1:Math.max(bx.x1,wb.x1),y1:Math.max(bx.y1,wb.y1)}:{x0:wb.x0,y0:wb.y0,x1:wb.x1,y1:wb.y1};}
     /* 금액 앞 글자 중 한글 없이 영문·기호로 깨진 조각(예: Agoda → "&8003")의 위치. 나중에 영어 인식으로 다시 읽는다. */
     /* 한글 없는 조각이 이어진 묶음(글자마다 잘린 "&","ㅁ","20"도 한 묶음)을 만들고, 앞뒤의 '-'·'_' 같은 구두점 조각은 뺀 뒤 깨진 영문인지 본다 */
+    var nw=kept.slice(0,i+1),PUN=/^[-−–_.,、ㆍ|·:;'"`]+$/,dropped=0;
+    while(nw.length>1&&dropped<2){var lw=nw[nw.length-1],lt=lw.text.replace(/\s/g,'');
+      if(PUN.test(lt)){nw.pop();continue;}
+      if(!(lt.length===1&&(/[ㄱ-ㅣ]/.test(lt)||/^[0Oo]$/.test(lt)||(/[가-힣]/.test(lt)&&(lw.confidence||0)<(dropped?45:70)))))break;
+      var nc=capCut(nraw,lt);if(nc==null||!/[가-힣A-Za-z0-9]/.test(nc))break;nraw=nc.replace(/[\s_.,、ㆍ|·]+$/,'');nw.pop();dropped++;}
+    if(dropped)name=capName(nraw);
     var lat=[],run=[],flush=function(){while(run.length&&/^[-_.,|·\s]+$/.test(run[0].text))run.shift();while(run.length&&/^[-_.,|·\s]+$/.test(run[run.length-1].text))run.pop();
       if(run.length){var raw=run.map(function(w){return w.text;}).join('');if(latinBad(raw)){var g={x0:1e9,y0:1e9,x1:0,y1:0,raw:raw};run.forEach(function(w){var b=w.bbox;g.x0=Math.min(g.x0,b.x0);g.y0=Math.min(g.y0,b.y0);g.x1=Math.max(g.x1,b.x1);g.y1=Math.max(g.y1,b.y1);});lat.push(g);}}run=[];};
-    kept.slice(0,i+1).forEach(function(w){var b=w.bbox,prev=run[run.length-1];
+    nw.forEach(function(w){var b=w.bbox,prev=run[run.length-1];
       if(/[가-힣]/.test(w.text)){flush();return;}
       if(prev&&b.x0-prev.bbox.x1>=(b.y1-b.y0)*1.2)flush();run.push(w);});flush();
-    var it={d:cur,t:'',m:name,a:parseInt((amHead+am[1]).replace(/[,.]/g,''),10),sub:'',idx:idx,y0:l.y0,y1:l.y1,cancel:!!(bx&&capStruck(gray,bx)),corp:/기업|법인/.test(name)&&!/택시/.test(name),carried:carried,lat:lat};
+    if(!lat.length&&/^\d[\d\s]{2,}$/.test(name)){var gd={x0:1e9,y0:1e9,x1:0,y1:0,raw:name.replace(/\s/g,'')};nw.forEach(function(w){var b=w.bbox;gd.x0=Math.min(gd.x0,b.x0);gd.y0=Math.min(gd.y0,b.y0);gd.x1=Math.max(gd.x1,b.x1);gd.y1=Math.max(gd.y1,b.y1);});lat.push(gd);}
+    var it={d:cur,t:'',m:name,a:parseInt((amHead+am[1]).replace(/[,.]/g,''),10),sub:'',idx:idx,y0:l.y0,y1:l.y1,cancel:!neg&&!!(bx&&capStruck(gray,bx)),corp:/기업|법인/.test(name)&&!/택시/.test(name),carried:carried&&!!cur,lat:lat,neg:neg,mr:mr};
     items.push(it);last=it;
   });
   /* 캡처 위·아래 끝에서 잘린 줄: 맨 아래 전표가 상세 줄 없이 끝에 걸쳐 있거나(다른 전표들은 상세 줄이 있는데), 맨 위에 이름 없이 상세 줄만 걸린 경우.
@@ -941,14 +959,18 @@ function capParse(data,gray,now,ctx){
       if(!x.sub&&withSub>=2&&x.y1>H-LH*2.2){skipEdge++;return false;}
       if(x.a==null&&x.y0<LH*3){skipEdge++;return false;}
     }
-    if(x.cancel){skipCancel++;return false;}return true;});
-  return {items:out,skipCancel:skipCancel,skipNoDate:skipNoDate,skipEdge:skipEdge,cur:cur,year:year};
+    if(x.cancel){skipCancel++;return false;}
+    if(!x.d){skipNoDate++;return false;} /* 날짜 줄도, 상세 줄 날짜도 못 찾은 줄 */
+    return true;});
+  return {items:out,skipCancel:skipCancel,skipNoDate:skipNoDate,skipEdge:skipEdge,cur:cur,year:year,total:total};
 }
+/* s 끝에서 t 글자들을 (띄어쓰기는 건너뛰며) 떼어 낸다. 끝이 t와 다르면 null */
+function capCut(s,t){var j=s.length;for(var k=t.length-1;k>=0;k--){while(j>0&&/\s/.test(s[j-1]))j--;if(j===0||s[j-1]!==t[k])return null;j--;}return s.slice(0,j);}
 /* 가맹점 이름 정리: 끝의 말줄임·밑줄을 떼고, "쿠팡(쿠페이)_쿠팡(쿠페이)_…"처럼 같은 말이 되풀이되면 앞부분만 쓴다. */
 function capName(s){
   /* "KCP - 주식회사 당근페이"처럼 앞에 결제대행사가 붙은 이름: 앞머리가 한글 없이 짧으면(인식이 깨진 경우 포함) 떼어 낸다 */
   var pg=/^([^가-힣\s]{1,6})\s+-\s+(?=.*[가-힣])/.exec(String(s||''));if(pg)s=String(s).slice(pg[0].length);
-  s=String(s||'').replace(/(…|\.\.\.)[\s\dA-Za-z]{0,6}$/,'').replace(/[\s_.…·|,]+$/,'').replace(/\s*_\s*/g,'_').trim();
+  s=String(s||'').replace(/(…|\.\.\.)[\s\dA-Za-z]{0,6}$/,'').replace(/[\s_.…·|,、ㆍ]+$/,'').replace(/\s*_\s*/g,'_').trim();
   var i=s.indexOf('_');
   if(i>0){var a=s.slice(0,i).replace(/\s/g,''),b=s.slice(i+1).replace(/\s/g,'');if(b&&(b.indexOf(a)===0||a.indexOf(b)===0))s=s.slice(0,i).trim();}
   return s;
@@ -1053,8 +1075,8 @@ function capOne(file,ctx){
           var r=capParse(data,pre.gray,new Date(),ctx);
           capLatin(r.items,pre.canvas).then(function(){
           r.rows=r.items.map(function(it){
-            var dq=it.bad?{flag:''}:capDup(it),dup=dq.flag,flag=it.bad?'금액을 못 읽었어요':dup;
-            return {fix:dq.fix||null,on:!it.bad&&!dup,d:it.d,t:it.t,m:it.m,a:it.a==null?'':String(it.a),cid:capCatFor(it.m,it.corp),flag:flag,corp:!!it.corp,inst:it.inst||1,instK:it.instK||0,sub:it.sub||'',carried:!!it.carried,img:capCrop(img,pre.scale,it)};
+            var dq=it.bad||it.neg?{flag:''}:capDup(it),dup=dq.flag,flag=it.bad?'금액을 못 읽었어요':dup;
+            return {neg:!!it.neg,a0:it.a==null?'':String(it.a),fix:dq.fix||null,on:!it.bad&&!it.neg&&!dup,d:it.d,t:it.t,m:it.m,a:it.a==null?'':String(it.a),cid:capCatFor(it.m,it.corp),flag:flag,corp:!!it.corp,inst:it.inst||1,instK:it.instK||0,sub:it.sub||'',carried:!!it.carried,img:capCrop(img,pre.scale,it)};
           });
           res(r);});
         },function(){clearTimeout(timer);rej('글자 인식 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.');});
@@ -1072,10 +1094,11 @@ function capFiles(list){
   files.sort(function(a,b){return (a.lastModified||0)-(b.lastModified||0);});
   var c=S.cap,base=c.rows.slice(),ctx=null,added=0,dupN=0,errs=[],k=0;
   c.step='busy';c.prog=0;c.nTotal=files.length;c.nDone=0;schedule();
-  var key=function(r){return r.d+'|'+String(r.a)+'|'+String(r.m||'').replace(/\s/g,'');};
+  var key=function(r){return r.d+'|'+(r.neg?'-':'')+String(r.a0!=null?r.a0:r.a)+'|'+String(r.m||'').replace(/\s/g,'');};
   (function next(){
     if(!S.cap||S.cap!==c)return;
     if(k>=files.length){
+      capNet(c);
       c.step=base.length||c.rows.length?'review':'pick';schedule();
       var msg=[];if(dupN)msg.push('겹친 '+dupN+'줄은 한 번만 넣었어요');if(errs.length)msg.push(errs.length+'장은 읽지 못했어요: '+errs[0]);
       if(!added&&!errs.length)msg.push('전표를 찾지 못했어요. 날짜와 금액이 보이는 목록 화면인지 확인해 주세요.');
@@ -1086,17 +1109,38 @@ function capFiles(list){
       if(!S.cap||S.cap!==c)return;
       var have={};c.rows.forEach(function(x){var q=key(x);have[q]=(have[q]||0)+1;});
       r.rows.forEach(function(x){var q=key(x);if(x.a!==''&&have[q]){have[q]--;dupN++;return;}c.rows.push(x);added++;});
+      if(r.total)c.total=r.total;
       c.skipCancel=(c.skipCancel||0)+r.skipCancel;c.skipNoDate=(c.skipNoDate||0)+r.skipNoDate;c.skipEdge=(c.skipEdge||0)+(r.skipEdge||0);
       if(r.cur)ctx={cur:r.cur,year:r.year};c.nDone++;next();
     },function(msg){errs.push(String(msg));c.nDone++;next();});
   })();
 }
 function capFile(file){capFiles(file?[file]:[]);}
+/* 취소 줄(삼성카드의 빨간 '-금액')을 같은 결제에서 뺀다: 같은 날·같은 시각(있으면)·같은 가맹점이고 남은 금액이 취소액 이상인 결제 중 바로 위에 있는 것.
+   전부 취소되면 둘 다 빼고, 일부 취소면 남은 금액으로 넣는다. 맞는 결제가 없으면 취소 줄을 체크 없이 남겨 알려 준다. */
+function capNet(c){
+  var rows=c.rows,drop=[],num=function(v){return +String(v).replace(/,/g,'')||0;};
+  rows.forEach(function(r,i){
+    if(!r.neg||r.netDone)return;var a=num(r.a0);if(!(a>0))return;
+    var best=-1,bd=1e9;
+    rows.forEach(function(p,j){if(p.neg||drop.indexOf(p)>=0||p.d!==r.d||!(num(p.a)>=a))return;if(p.t&&r.t&&p.t!==r.t)return;if(!(p.m===r.m||capSim(p.m,r.m)))return;
+      var dist=j<i?i-j:1000+j-i;if(dist<bd){bd=dist;best=j;}});
+    r.netDone=true;
+    if(best<0){r.on=false;r.flag='취소 −'+won(a)+'원 · 같은 결제를 캡처에서 못 찾았어요. 이미 넣은 결제라면 그 금액을 직접 줄여 주세요';return;}
+    var p=rows[best];p.a=String(num(p.a)-a);p.cut=(p.cut||[]).concat(a);drop.push(r);
+    if(num(p.a)===0){drop.push(p);c.skipCancel=(c.skipCancel||0)+1;}
+  });
+  c.rows=rows.filter(function(r){return drop.indexOf(r)<0;});
+  c.rows.forEach(function(p){if(!p.cut||p.cutN===p.cut.length)return;p.cutN=p.cut.length;
+    var dq=capDup({d:p.d,t:p.t,m:p.m,a:num(p.a),instK:p.instK});p.fix=dq.fix||null;
+    p.flag='부분 취소 '+p.cut.map(function(x){return '−'+won(x);}).join(' ')+'원 반영 (원래 '+won(num(p.a0))+'원)'+(dq.flag?' · '+dq.flag:'');p.on=!dq.flag;});
+}
 function capSave(){
   var c=S.cap,byYm={},n=0,bad=0,learn={},ln=0,firstBad=null,fixes={},nf=0;if(!c)return;
   c.rows.forEach(function(r){
     r.err='';if(!r.on){if(r.fix){var fo=fixes[r.fix.ym]||(fixes[r.fix.ym]={});fo[r.fix.nid]={a:r.fix.a};nf++;}return;}
     var a=parseAmounts(r.a),why=[];
+    if(r.neg){r.err='취소(−) 줄이라 넣을 수 없어요. 원래 결제 줄의 금액을 줄이고 이 줄은 체크를 풀어 주세요';if(!bad)firstBad=r;bad++;return;}
     if(!/^\d{4}-\d{2}-\d{2}$/.test(r.d))why.push('날짜가 비어 있어요');
     if(!a||a.length!==1)why.push(String(r.a).trim()?'금액을 숫자로 읽을 수 없어요':'금액이 비어 있어요');else if(!(a[0]>0))why.push('금액이 0원이에요');
     if(!r.m.trim())why.push('가맹점 이름이 비어 있어요');if(!r.cid)why.push('카테고리를 골라 주세요');
@@ -1133,6 +1177,8 @@ function viewCap(){
   if(c.step!=='review')return h+'<div class="pad small muted">날짜, 가맹점, 금액이 보이는 전표 목록 화면을 캡처해서 고르세요. 목록이 길면 아래로 넘기며 여러 장 찍어 한 번에 골라도 돼요(겹친 줄은 한 번만 들어가요). 읽은 결과를 한 줄씩 확인한 뒤 저장해요. 취소된 건과 이미 들어와 있는 건은 알아서 빼요.</div></section>';
   var on=0,sum=0,nfx=0;c.rows.forEach(function(r){if(r.on){on++;var a=parseAmounts(r.a);if(a&&a.length===1)sum+=a[0];}else if(r.fix)nfx++;});
   h+='<div class="ghead">읽은 내역 '+c.rows.length+'건'+(c.skipCancel?' · 취소된 '+c.skipCancel+'건은 뺐어요':'')+(c.skipNoDate?' · 날짜를 알 수 없는 '+c.skipNoDate+'건은 뺐어요':'')+(c.skipEdge?' · 캡처 끝에서 잘린 '+c.skipEdge+'줄은 뺐어요(다음 캡처에 있으면 거기서 들어가요)':'')+'</div>';
+  if(c.total){var rs=0;c.rows.forEach(function(r){var a=parseAmounts(r.a);if(a&&a.length===1)rs+=(r.neg?-1:1)*a[0];});var df=rs-c.total.a;
+    h+='<div class="pad small" id="cap-total">카드 앱 합계 '+c.total.n+'건 '+won(c.total.a)+'원 · 읽은 합계(이미 있는 것·체크 안 한 것 포함) '+won(rs)+'원 — '+(df===0?'<strong>딱 맞아요</strong>':'<strong style="color:var(--bad,#d9534f)">'+won(Math.abs(df))+'원 '+(df<0?'적어요</strong>. 목록 끝까지 캡처했는지, 빠지거나 잘못 읽은 줄이 없는지 봐 주세요':'많아요</strong>. 겹치거나 잘못 읽은 줄이 없는지 봐 주세요'))+'</div>';}
   c.rows.forEach(function(r,i){
     h+='<div id="cp-row-'+i+'" class="caprow'+(r.on?'':' off')+'"'+(r.err&&r.on?' style="outline:2px solid var(--bad,#d9534f);outline-offset:-2px"':'')+'><label class="chk"><input type="checkbox" id="cp-on-'+i+'" data-ch="cap-on" data-i="'+i+'"'+(r.on?' checked':'')+'><span>넣기</span></label>'+
       '<div class="capb">'+(r.img?'<img src="'+r.img+'" alt="캡처에서 잘라낸 줄">':'')+
