@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="ledger-build" content="20261215063012-1ff57d7a">
+<meta name="ledger-build" content="20261215065702-d8c74966">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>효정한솔 결산</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -868,7 +868,7 @@ function capParse(data,gray,now,ctx){
     if((dm=/^(\d{1,2})[.\/](\d{1,2})(\(.\)|.요일)?$/.exec(C)))return mkDate(guessYear(dm[1]),dm[1],dm[2]);
     if((dm=/^(\d{2})\.(\d{1,2})\.(\d{1,2})\.?(\(.{0,2}\)?|.요일)?$/.exec(C)))return mkDate(2000+(+dm[1]),dm[2],dm[3]); /* 현대카드 "26. 5. 19 (화)" */
     return null;}
-  var total=null;
+  var total=null,range=null;
   lines.forEach(function(l,idx){
     var F=l.text.replace(/\s/g,'');
     if(!/\d원$/.test(F)){var fd=dateOf(F);if(fd){cur=fd;carried=false;last=null;prevText='';return;}}
@@ -878,7 +878,9 @@ function capParse(data,gray,now,ctx){
     var junk=l.words.slice(0,l.words.length-kept.length).map(function(w){return w.text.replace(/\s/g,'');}).join(''),J=l.text,ji=0,ci=0;
     while(ji<junk.length&&ci<J.length){if(/\s/.test(J[ci])){ci++;continue;}if(J[ci]!==junk[ji])break;ci++;ji++;}
     J=(ji===junk.length?J.slice(ci):J).replace(/\s+/g,' ').trim();if(timeRe.test(J))J=J.replace(/\s*[ㅣ|]\s*/g,' | ');var C=J.replace(/\s/g,'');
-    var rg=/(\d{2})\.(\d{2})\.(\d{2})~/.exec(C);if(rg){year=2000+(+rg[1]);prevText='';return;}
+    var rg=/(\d{2})\.(\d{2})\.(\d{2})~/.exec(C);if(rg){year=2000+(+rg[1]);
+      var rf=/(\d{2})\.(\d{2})\.(\d{2})~(?:20)?(\d{2})\.(\d{2})\.(\d{2})/.exec(C);if(rf&&rf[3]==='01'&&rf[1]===rf[4]&&rf[2]===rf[5])range='20'+rf[1]+'-'+rf[2];
+      prevText='';return;}
     if(/명세서/.test(C)){prevText='';return;} /* "6월 12일 명세서 841,400원"(현대카드 머리말)은 전표가 아니다 */
     if(isOwn(C)){
       var ik=/(\d+)개월\/(\d+)회차/.exec(C);
@@ -966,7 +968,7 @@ function capParse(data,gray,now,ctx){
     if(x.cancel){skipCancel++;return false;}
     if(!x.d){skipNoDate++;return false;} /* 날짜 줄도, 상세 줄 날짜도 못 찾은 줄 */
     return true;});
-  return {items:out,skipCancel:skipCancel,skipNoDate:skipNoDate,skipEdge:skipEdge,cur:cur,year:year,total:total};
+  return {items:out,skipCancel:skipCancel,skipNoDate:skipNoDate,skipEdge:skipEdge,cur:cur,year:year,total:total,range:range};
 }
 /* s 끝에서 t 글자들을 (띄어쓰기는 건너뛰며) 떼어 낸다. 끝이 t와 다르면 null */
 function capCut(s,t){var j=s.length;for(var k=t.length-1;k>=0;k--){while(j>0&&/\s/.test(s[j-1]))j--;if(j===0||s[j-1]!==t[k])return null;j--;}return s.slice(0,j);}
@@ -1082,7 +1084,7 @@ function capOne(file,ctx){
           r.rows=r.items.map(function(it){
             var dq=it.bad||it.neg?{flag:''}:capDup(it),dup=dq.flag,flag=it.bad?'금액을 못 읽었어요':dup;
             if(!it.bad&&!it.neg&&!dup&&!/[가-힣A-Za-z]/.test(it.m))flag='가맹점 이름을 못 읽었어요 · 잘라낸 그림을 보고 고쳐 주세요(금액은 맞아요)';
-            return {neg:!!it.neg,a0:it.a==null?'':String(it.a),fix:dq.fix||null,on:!it.bad&&!it.neg&&!dq.flag,d:it.d,t:it.t,m:it.m,a:it.a==null?'':String(it.a),cid:capCatFor(it.m,it.corp),flag:flag,corp:!!it.corp,inst:it.inst||1,instK:it.instK||0,sub:it.sub||'',carried:!!it.carried,img:capCrop(img,pre.scale,it)};
+            return {dup:!!dq.flag,neg:!!it.neg,a0:it.a==null?'':String(it.a),fix:dq.fix||null,on:!it.bad&&!it.neg&&!dq.flag,d:it.d,t:it.t,m:it.m,a:it.a==null?'':String(it.a),cid:capCatFor(it.m,it.corp),flag:flag,corp:!!it.corp,inst:it.inst||1,instK:it.instK||0,sub:it.sub||'',carried:!!it.carried,img:capCrop(img,pre.scale,it)};
           });
           res(r);});
         },function(){clearTimeout(timer);rej('글자 인식 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.');});
@@ -1115,7 +1117,7 @@ function capFiles(list){
       if(!S.cap||S.cap!==c)return;
       var have={};c.rows.forEach(function(x){var q=key(x);have[q]=(have[q]||0)+1;});
       r.rows.forEach(function(x){var q=key(x);if(x.a!==''&&have[q]){have[q]--;dupN++;return;}c.rows.push(x);added++;});
-      if(r.total)c.total=r.total;
+      if(r.total)c.total=r.total;if(r.range)c.range=r.range;
       c.skipCancel=(c.skipCancel||0)+r.skipCancel;c.skipNoDate=(c.skipNoDate||0)+r.skipNoDate;c.skipEdge=(c.skipEdge||0)+(r.skipEdge||0);
       if(r.cur)ctx={cur:r.cur,year:r.year};c.nDone++;next();
     },function(msg){errs.push(String(msg));c.nDone++;next();});
@@ -1139,10 +1141,15 @@ function capNet(c){
   c.rows=rows.filter(function(r){return drop.indexOf(r)<0;});
   c.rows.forEach(function(p){if(!p.cut||p.cutN===p.cut.length)return;p.cutN=p.cut.length;
     var dq=capDup({d:p.d,t:p.t,m:p.m,a:num(p.a),instK:p.instK});p.fix=dq.fix||null;
-    p.flag='부분 취소 '+p.cut.map(function(x){return '−'+won(x);}).join(' ')+'원 반영 (원래 '+won(num(p.a0))+'원)'+(dq.flag?' · '+dq.flag:'');p.on=!dq.flag;});
+    p.dup=!!dq.flag;p.flag='부분 취소 '+p.cut.map(function(x){return '−'+won(x);}).join(' ')+'원 반영 (원래 '+won(num(p.a0))+'원)'+(dq.flag?' · '+dq.flag:'');p.on=!dq.flag;});
 }
 function capSave(){
   var c=S.cap,byYm={},n=0,bad=0,learn={},ln=0,firstBad=null,fixes={},nf=0;if(!c)return;
+  if(c.total&&!c.force){var ws=0;c.rows.forEach(function(r){if(r.neg)return;var a=parseAmounts(r.a);if(a&&a.length===1&&(r.on||r.dup))ws+=a[0];});
+    if(ws!==c.total.a){var df=c.total.a-ws,mi=-1;c.force=true;
+      c.rows.forEach(function(r,i){r.miss=!r.on&&!r.dup&&!r.neg&&String(r.a)!=='';if(r.miss&&mi<0)mi=i;});
+      toast('카드 앱 합계보다 '+won(Math.abs(df))+'원 '+(df>0?'적어요':'많아요')+'. '+(mi>=0?'노랗게 표시한 체크 안 된 줄을 확인해 주세요. ':'')+'그래도 넣으려면 한 번 더 누르세요.');
+      schedule();if(mi>=0)setTimeout(function(){var el=document.getElementById('cp-row-'+mi);if(el&&el.scrollIntoView)el.scrollIntoView({block:'center'});},60);return;}}
   c.rows.forEach(function(r){
     r.err='';if(!r.on){if(r.fix){var fo=fixes[r.fix.ym]||(fixes[r.fix.ym]={});fo[r.fix.nid]={a:r.fix.a};nf++;}return;}
     var a=parseAmounts(r.a),why=[];
@@ -1171,7 +1178,11 @@ function capSave(){
   Object.keys(fixes).forEach(function(ym){saveDoc('notimap/'+ym,{m:fixes[ym]});});
   if(ln)saveDoc('config/rules',{m:learn});
   try{localStorage.setItem('ledger-cap',JSON.stringify({who:c.who,card:c.card}));}catch(e){}
-  toast((n?n+'건을 넣었어요.':'')+(nf?(n?' ':'')+'알림 '+nf+'건은 할인 후 금액으로 맞췄어요.':''));S.cap=null;
+  var bnote='',cs=String(c.card||'').trim();
+  if(c.total&&c.range&&c.who&&cs){var bk=c.who+'|'+cs,ob=((S.months[c.range]||{}).bills||{})[bk];
+    if(!ob||typeof ob.a!=='number'){var bo={bills:{}};bo.bills[bk]={w:c.who,s:cs,a:c.total.a};saveDoc('months/'+c.range,bo);bnote=' '+c.who+' · '+cs+' 청구액도 카드 앱 합계 '+won(c.total.a)+'원으로 넣었어요.';}
+    else if(ob.a!==c.total.a)bnote=' 이미 넣은 청구액 '+won(ob.a)+'원이 카드 앱 합계 '+won(c.total.a)+'원과 달라요. 카드 알림 탭에서 확인해 주세요.';}
+  toast((n?n+'건을 넣었어요.':'')+(nf?(n?' ':'')+'알림 '+nf+'건은 할인 후 금액으로 맞췄어요.':'')+bnote);S.cap=null;
 }
 function viewCap(){
   var c=S.cap,p=(S.cfg&&S.cfg.people)||{},names=Object.keys(p).map(function(k){return p[k];}).filter(Boolean);if(names.indexOf(c.who)<0)names.push(c.who);
@@ -1186,7 +1197,7 @@ function viewCap(){
   if(c.total){var rs=0;c.rows.forEach(function(r){var a=parseAmounts(r.a);if(a&&a.length===1)rs+=(r.neg?-1:1)*a[0];});var df=rs-c.total.a;
     h+='<div class="pad small" id="cap-total">카드 앱 합계 '+c.total.n+'건 '+won(c.total.a)+'원 · 읽은 합계(이미 있는 것·체크 안 한 것 포함) '+won(rs)+'원 — '+(df===0?'<strong>딱 맞아요</strong>':'<strong style="color:var(--bad,#d9534f)">'+won(Math.abs(df))+'원 '+(df<0?'적어요</strong>. 목록 끝까지 캡처했는지, 빠지거나 잘못 읽은 줄이 없는지 봐 주세요':'많아요</strong>. 겹치거나 잘못 읽은 줄이 없는지 봐 주세요'))+'</div>';}
   c.rows.forEach(function(r,i){
-    h+='<div id="cp-row-'+i+'" class="caprow'+(r.on?'':' off')+'"'+(r.err&&r.on?' style="outline:2px solid var(--bad,#d9534f);outline-offset:-2px"':'')+'><label class="chk"><input type="checkbox" id="cp-on-'+i+'" data-ch="cap-on" data-i="'+i+'"'+(r.on?' checked':'')+'><span>넣기</span></label>'+
+    h+='<div id="cp-row-'+i+'" class="caprow'+(r.on?'':' off')+'"'+(r.err&&r.on?' style="outline:2px solid var(--bad,#d9534f);outline-offset:-2px"':r.miss&&!r.on?' style="outline:2px solid #e0a800;outline-offset:-2px"':'')+'><label class="chk"><input type="checkbox" id="cp-on-'+i+'" data-ch="cap-on" data-i="'+i+'"'+(r.on?' checked':'')+'><span>넣기</span></label>'+
       '<div class="capb">'+(r.img?'<img src="'+r.img+'" alt="캡처에서 잘라낸 줄">':'')+
       '<div class="capf"><input type="date" id="cp-d-'+i+'" aria-label="이용일" value="'+esc(r.d)+'" data-ch="cap-f" data-f="d" data-i="'+i+'">'+
       '<input class="num" id="cp-a-'+i+'" inputmode="numeric" aria-label="금액" placeholder="금액" value="'+esc(r.a===''?'':won(+String(r.a).replace(/,/g,'')||0))+'" data-ch="cap-f" data-f="a" data-i="'+i+'">'+
@@ -1195,7 +1206,7 @@ function viewCap(){
       '<div class="small muted">'+esc((r.t?r.t+' ':'')+(r.inst>1?'· 할부 '+r.inst+'개월 '+(r.instK?'중 '+r.instK+'회차(회차별 청구액) ':''):''))+(r.err&&r.on?'<span class="tag warn" style="color:var(--bad,#d9534f);border-color:currentColor">'+esc(r.err)+'</span> ':'')+(r.flag?'<span class="tag warn">'+esc(r.flag)+'</span> ':'')+(r.carried?'<span class="tag">날짜는 앞 캡처에서 이어받음</span> ':'')+(r.corp?'<span class="tag">법인카드</span>':'')+'</div></div></div>';
   });
   if(!c.rows.length)h+='<div class="pad muted">읽은 내역이 없어요. 다른 캡처를 골라 보세요.</div>';
-  h+='<div class="pad" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn" data-act="cap-save"'+(on||nfx?'':' disabled')+'>'+on+'건 넣기'+(nfx?' · '+nfx+'건 금액 맞춤':'')+'</button><span class="num">합계 '+won(sum)+'원</span>'+
+  h+='<div class="pad" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn" data-act="cap-save"'+(on||nfx?'':' disabled')+'>'+(c.force?'합계가 달라도 ':'')+on+'건 넣기'+(nfx?' · '+nfx+'건 금액 맞춤':'')+'</button><span class="num">합계 '+won(sum)+'원</span>'+
     '<span class="small muted">잘라낸 그림과 숫자가 같은지 확인하고 넣으세요. 글자를 틀리게 읽을 수 있어요.</span></div>';
   return h+'</section>';
 }
@@ -1203,7 +1214,7 @@ function capChange(k,t,d){
   var c=S.cap;if(!c)return;
   if(k==='cap-file'){var fl=t.files?Array.prototype.slice.call(t.files):[];t.value='';capFiles(fl);return;}
   if(k==='cap-who')c.who=t.value;else if(k==='cap-card')c.card=t.value;
-  else{var r=c.rows[+d.i];if(!r)return;if(k==='cap-on')r.on=t.checked;else if(k==='cap-f'){r[d.f]=t.value;r.err='';if(d.f==='cid')r.picked=true;}}
+  else{var r=c.rows[+d.i];if(!r)return;c.force=false;if(k==='cap-on'){r.on=t.checked;if(r.on)r.miss=false;}else if(k==='cap-f'){r[d.f]=t.value;r.err='';if(d.f==='cid')r.picked=true;}}
   schedule();
 }
 
