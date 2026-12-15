@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="ledger-build" content="20261215060734-5e3457fe">
+<meta name="ledger-build" content="20261215063012-1ff57d7a">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>효정한솔 결산</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -903,7 +903,8 @@ function capParse(data,gray,now,ctx){
         last=null;prevText='';return;
       }
       var under=!!last&&(/[_、]$/.test(last.mr||'')||/^_/.test(J));
-      if(last&&idx-last.idx===1&&!last.sub&&(/[-−–]$/.test(last.m)||under)&&J.length<=24&&!/일시불|할부|개월|카드|체크|신용|해외|적립|예정/.test(C)){last.m=capName(under?last.m.replace(/[\s_、]+$/,'')+'_'+J.replace(/^[_\s]+/,''):last.m+' '+J);last.y1=l.y1;last.idx=idx;prevText='';return;}
+      var lcf=kept.reduce(function(t,w){return t+(w.confidence||0);},0)/kept.length; /* 아이콘('pay' 표시 등)이 따로 읽힌 줄은 확신이 아주 낮다 */
+      if(last&&idx-last.idx===1&&!last.sub&&(/[-−–]$/.test(last.m)||under)&&J.length<=24&&lcf>=50&&J.replace(/[^가-힣A-Za-z0-9]/g,'').length>=2&&!/일시불|할부|개월|카드|체크|신용|해외|적립|예정/.test(C)){last.m=capName(under?last.m.replace(/[\s_、]+$/,'')+'_'+J.replace(/^[_\s]+/,''):last.m+' '+J);last.y1=l.y1;last.idx=idx;prevText='';return;}
       /* 현대카드: 가맹점 줄 아래 "일시불 · 카드이름" / "할부 3개월 · …" 줄 */
       if(last&&idx-last.idx<=2&&!last.sub&&/일시불|할부|개월|카드|체크|신용|해외/.test(C)){
         last.sub=J;last.y1=l.y1;if(/취소/.test(C))last.cancel=true;if(/기업|법인/.test(C))last.corp=true;
@@ -935,12 +936,15 @@ function capParse(data,gray,now,ctx){
     for(var i=kept.length-1;i>=0&&acc.length<want.length;i--){var wb=kept[i].bbox;acc=kept[i].text.replace(/\s/g,'')+acc;bx=bx?{x0:Math.min(bx.x0,wb.x0),y0:Math.min(bx.y0,wb.y0),x1:Math.max(bx.x1,wb.x1),y1:Math.max(bx.y1,wb.y1)}:{x0:wb.x0,y0:wb.y0,x1:wb.x1,y1:wb.y1};}
     /* 금액 앞 글자 중 한글 없이 영문·기호로 깨진 조각(예: Agoda → "&8003")의 위치. 나중에 영어 인식으로 다시 읽는다. */
     /* 한글 없는 조각이 이어진 묶음(글자마다 잘린 "&","ㅁ","20"도 한 묶음)을 만들고, 앞뒤의 '-'·'_' 같은 구두점 조각은 뺀 뒤 깨진 영문인지 본다 */
-    var nw=kept.slice(0,i+1),PUN=/^[-−–_.,、ㆍ|·:;'"`]+$/,dropped=0;
+    var nw=kept.slice(0,i+1),PUN=/^[^가-힣A-Za-z0-9]+$/,dropped=0,nraw1=nraw;
     while(nw.length>1&&dropped<2){var lw=nw[nw.length-1],lt=lw.text.replace(/\s/g,'');
-      if(PUN.test(lt)){nw.pop();continue;}
-      if(!(lt.length===1&&(/[ㄱ-ㅣ]/.test(lt)||/^[0Oo]$/.test(lt)||(/[가-힣]/.test(lt)&&(lw.confidence||0)<(dropped?45:70)))))break;
+      if(PUN.test(lt)){if(/^[-−–]+$/.test(lt)||/\)$/.test(lt)&&nraw.indexOf('(')>=0)break;var pc=capCut(nraw,lt);if(pc!=null)nraw=pc.replace(/[\s_.,、ㆍ|·]+$/,'');nw.pop();continue;}
+      lt=lt.replace(/^[_\-]+|[_\-]+$/g,'');
+      /* 띄어 쓴 한 글자("주식회사 띠")는 확신이 높아도 표시 아이콘이다 */
+      var solo=!dropped&&/[가-힣]/.test(lt)&&/\s$/.test(nraw.slice(0,nraw.length-lt.length))&&nraw.slice(-1)===lt;
+      if(!(lt.length===1&&(/[ㄱ-ㅣ]/.test(lt)||/^[0Oo]$/.test(lt)||solo||(/[가-힣]/.test(lt)&&(lw.confidence||0)<(dropped?45:70)))))break;
       var nc=capCut(nraw,lt);if(nc==null||!/[가-힣A-Za-z0-9]/.test(nc))break;nraw=nc.replace(/[\s_.,、ㆍ|·]+$/,'');nw.pop();dropped++;}
-    if(dropped)name=capName(nraw);
+    if(nraw!==nraw1)name=capName(nraw);
     var lat=[],run=[],flush=function(){while(run.length&&/^[-_.,|·\s]+$/.test(run[0].text))run.shift();while(run.length&&/^[-_.,|·\s]+$/.test(run[run.length-1].text))run.pop();
       if(run.length){var raw=run.map(function(w){return w.text;}).join('');if(latinBad(raw)){var g={x0:1e9,y0:1e9,x1:0,y1:0,raw:raw};run.forEach(function(w){var b=w.bbox;g.x0=Math.min(g.x0,b.x0);g.y0=Math.min(g.y0,b.y0);g.x1=Math.max(g.x1,b.x1);g.y1=Math.max(g.y1,b.y1);});lat.push(g);}}run=[];};
     nw.forEach(function(w){var b=w.bbox,prev=run[run.length-1];
@@ -970,7 +974,8 @@ function capCut(s,t){var j=s.length;for(var k=t.length-1;k>=0;k--){while(j>0&&/\
 function capName(s){
   /* "KCP - 주식회사 당근페이"처럼 앞에 결제대행사가 붙은 이름: 앞머리가 한글 없이 짧으면(인식이 깨진 경우 포함) 떼어 낸다 */
   var pg=/^([^가-힣\s]{1,6})\s+-\s+(?=.*[가-힣])/.exec(String(s||''));if(pg)s=String(s).slice(pg[0].length);
-  s=String(s||'').replace(/(…|\.\.\.)[\s\dA-Za-z]{0,6}$/,'').replace(/[\s_.…·|,、ㆍ]+$/,'').replace(/\s*_\s*/g,'_').trim();
+  s=String(s||'').replace(/(…|\.\.\.)[\s\dA-Za-z]{0,6}$/,'').replace(/[\s_.…·|,、ㆍ]+$/,'');if(/\)$/.test(s)&&s.indexOf('(')<0)s=s.slice(0,-1); /* "보험)": ㈜가 ')'로 읽힘 */
+  s=s.replace(/\s*_\s*/g,'_').trim();
   var i=s.indexOf('_');
   if(i>0){var a=s.slice(0,i).replace(/\s/g,''),b=s.slice(i+1).replace(/\s/g,'');if(b&&(b.indexOf(a)===0||a.indexOf(b)===0))s=s.slice(0,i).trim();}
   return s;
@@ -1076,7 +1081,8 @@ function capOne(file,ctx){
           capLatin(r.items,pre.canvas).then(function(){
           r.rows=r.items.map(function(it){
             var dq=it.bad||it.neg?{flag:''}:capDup(it),dup=dq.flag,flag=it.bad?'금액을 못 읽었어요':dup;
-            return {neg:!!it.neg,a0:it.a==null?'':String(it.a),fix:dq.fix||null,on:!it.bad&&!it.neg&&!dup,d:it.d,t:it.t,m:it.m,a:it.a==null?'':String(it.a),cid:capCatFor(it.m,it.corp),flag:flag,corp:!!it.corp,inst:it.inst||1,instK:it.instK||0,sub:it.sub||'',carried:!!it.carried,img:capCrop(img,pre.scale,it)};
+            if(!it.bad&&!it.neg&&!dup&&!/[가-힣A-Za-z]/.test(it.m))flag='가맹점 이름을 못 읽었어요 · 잘라낸 그림을 보고 고쳐 주세요(금액은 맞아요)';
+            return {neg:!!it.neg,a0:it.a==null?'':String(it.a),fix:dq.fix||null,on:!it.bad&&!it.neg&&!dq.flag,d:it.d,t:it.t,m:it.m,a:it.a==null?'':String(it.a),cid:capCatFor(it.m,it.corp),flag:flag,corp:!!it.corp,inst:it.inst||1,instK:it.instK||0,sub:it.sub||'',carried:!!it.carried,img:capCrop(img,pre.scale,it)};
           });
           res(r);});
         },function(){clearTimeout(timer);rej('글자 인식 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.');});
@@ -1094,7 +1100,7 @@ function capFiles(list){
   files.sort(function(a,b){return (a.lastModified||0)-(b.lastModified||0);});
   var c=S.cap,base=c.rows.slice(),ctx=null,added=0,dupN=0,errs=[],k=0;
   c.step='busy';c.prog=0;c.nTotal=files.length;c.nDone=0;schedule();
-  var key=function(r){return r.d+'|'+(r.neg?'-':'')+String(r.a0!=null?r.a0:r.a)+'|'+String(r.m||'').replace(/\s/g,'');};
+  var key=function(r){return r.d+'|'+(r.neg?'-':'')+String(r.a0!=null?r.a0:r.a)+'|'+(r.t?'t'+r.t:String(r.m||'').replace(/\s/g,''));};
   (function next(){
     if(!S.cap||S.cap!==c)return;
     if(k>=files.length){
