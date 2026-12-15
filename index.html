@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="ledger-build" content="20261215070228-45dc74d6">
+<meta name="ledger-build" content="20261215071343-75c63af8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>효정한솔 결산</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1117,13 +1117,15 @@ function capFiles(list){
       if(!S.cap||S.cap!==c)return;
       var have={};c.rows.forEach(function(x){var q=key(x);have[q]=(have[q]||0)+1;});
       r.rows.forEach(function(x){var q=key(x);if(x.a!==''&&have[q]){have[q]--;dupN++;return;}c.rows.push(x);added++;});
-      if(r.total)c.total=r.total;if(r.range)c.range=r.range;
+      if(r.total)c.total=r.total;if(r.range)c.range=r.range;c.nShots=(c.nShots||0)+1;
       c.skipCancel=(c.skipCancel||0)+r.skipCancel;c.skipNoDate=(c.skipNoDate||0)+r.skipNoDate;c.skipEdge=(c.skipEdge||0)+(r.skipEdge||0);
       if(r.cur)ctx={cur:r.cur,year:r.year};c.nDone++;next();
     },function(msg){errs.push(String(msg));c.nDone++;next();});
   })();
 }
 function capFile(file){capFiles(file?[file]:[]);}
+/* 폰 앱이 예전 버전(여러 장 고르기 안 됨)인지: 앱 화면인데 앱 버전 표시가 없음 */
+function oldApk(){return /^file:\/\/\/android_asset\//.test(location.href)&&!/SettleApp\/\d+/.test(navigator.userAgent);}
 /* 취소 줄(삼성카드의 빨간 '-금액')을 같은 결제에서 뺀다: 같은 날·같은 시각(있으면)·같은 가맹점이고 남은 금액이 취소액 이상인 결제 중 바로 위에 있는 것.
    전부 취소되면 둘 다 빼고, 일부 취소면 남은 금액으로 넣는다. 맞는 결제가 없으면 취소 줄을 체크 없이 남겨 알려 준다. */
 function capNet(c){
@@ -1190,10 +1192,12 @@ function viewCap(){
   if(c.step==='busy')return h+'<div class="pad"><strong>글자를 읽는 중… '+(c.nTotal>1?(Math.min(c.nDone+1,c.nTotal))+' / '+c.nTotal+'장 · ':'')+Math.round((c.prog||0)*100)+'%</strong><div class="meter" style="margin-top:10px"><i style="width:'+Math.round((c.prog||0)*100)+'%"></i></div><p class="small muted">처음에는 준비하느라 조금 더 걸려요. 화면을 켠 채로 잠시 기다려 주세요.</p></div></section>';
   h+='<div class="formgrid"><label>누구 카드<select id="cap-who" data-ch="cap-who">'+names.map(function(n){return '<option'+(n===c.who?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select></label>'+
     '<label>카드 이름<input id="cap-card" class="w-m" list="cap-cards" autocomplete="off" placeholder="예: 삼성" value="'+esc(c.card)+'" data-ch="cap-card"><datalist id="cap-cards"><option value="하나"><option value="국민"><option value="삼성"><option value="현대"></datalist></label>'+
-    '<label class="w-l">'+(c.step==='review'?'캡처 더 추가 (여러 장 가능)':'캡처 고르기 (여러 장 가능)')+'<input type="file" id="cap-file" accept="image/*" multiple data-ch="cap-file"></label></div>';
+    '<label class="w-l">'+(c.step==='review'?'캡처 더 추가':'캡처 고르기')+(oldApk()?' (한 장씩)':' (여러 장 가능)')+'<input type="file" id="cap-file" accept="image/*" multiple data-ch="cap-file"></label></div>';
+  /* 예전 앱은 한 장씩만 골라진다: 읽은 뒤 바로 다음 장을 넣을 수 있게 큰 버튼을 맨 위에 둔다 */
+  if(c.step==='review'&&oldApk())h+='<div class="pad"><label for="cap-file" class="btn" style="display:block;text-align:center;padding:14px;font-size:16px">＋ 다음 캡처 넣기 ('+(c.nShots||1)+'장 읽음)</label></div>';
   /* 폰 앱이 예전 버전이면(여러 장 고르기는 앱 자체가 바뀌어야 된다) 새로 설치하라고 알린다 */
-  if(/^file:\/\/\/android_asset\//.test(location.href)&&!/SettleApp\/\d+/.test(navigator.userAgent))
-    h+='<div class="pad small" style="color:#e0a800"><strong>지금 앱은 예전 버전이라 캡처를 한 장씩만 고를 수 있어요.</strong> 여러 장을 한 번에 고르려면 새 앱(APK)을 설치해 주세요. 그 전까지는 한 장 넣은 뒤 \'캡처 더 추가\'로 이어서 넣으면 돼요.</div>';
+  if(oldApk()&&c.step!=='review')
+    h+='<div class="pad small muted">지금 앱에서는 캡처를 한 장씩 골라요. 한 장 읽고 나면 \'다음 캡처 넣기\'를 눌러 이어서 넣으면 돼요(여러 장을 한 번에 고르려면 새 앱 설치).</div>';
   if(c.step!=='review')return h+'<div class="pad small muted">날짜, 가맹점, 금액이 보이는 전표 목록 화면을 캡처해서 고르세요. 목록이 길면 아래로 넘기며 여러 장 찍어 한 번에 골라도 돼요(겹친 줄은 한 번만 들어가요). 읽은 결과를 한 줄씩 확인한 뒤 저장해요. 취소된 건과 이미 들어와 있는 건은 알아서 빼요.</div></section>';
   var on=0,sum=0,nfx=0;c.rows.forEach(function(r){if(r.on){on++;var a=parseAmounts(r.a);if(a&&a.length===1)sum+=a[0];}else if(r.fix)nfx++;});
   h+='<div class="ghead">읽은 내역 '+c.rows.length+'건'+(c.skipCancel?' · 취소된 '+c.skipCancel+'건은 뺐어요':'')+(c.skipNoDate?' · 날짜를 알 수 없는 '+c.skipNoDate+'건은 뺐어요':'')+(c.skipEdge?' · 캡처 끝에서 잘린 '+c.skipEdge+'줄은 뺐어요(다음 캡처에 있으면 거기서 들어가요)':'')+'</div>';
@@ -1225,6 +1229,7 @@ function capChange(k,t,d){
 var queues={};
 function saveDoc(path,patch){
   if(!S.db||!S.canWrite)return Promise.resolve();
+  S.wq=(S.wq||0)+1;var wdone=function(){S.wq=Math.max(0,(S.wq||0)-1);};setTimeout(function(){(queues[path]||Promise.resolve()).then(wdone,wdone);},0);
   var run=function(){var ref=S.db.doc(path);
     if(S.exists[path])return ref.update(patch);
     return ref.set(patch).then(function(){S.exists[path]=true;});};
@@ -1867,8 +1872,20 @@ boot(10);
 if(window.PAGE_UPDATE_URL){
   /* 여기까지 왔으면 이 화면은 제대로 뜬 것. 다음에 열 때 이 표시가 없으면 앱에 든 화면으로 되돌아간다. */
   try{localStorage.setItem('ledger-page-ok',PAGE_BUILD);}catch(e){}
-  var touched=false;document.addEventListener('pointerdown',function(){touched=true;},true);
-  setTimeout(function(){pageCheck().then(function(r){if(r!=='new')return;if(!touched)location.reload();else toast('새 화면을 받았어요. 앱을 닫았다 열면 적용돼요.');},function(){});},1500);
+  var lastTouch=0,lastCheck=0,pending=false;document.addEventListener('pointerdown',function(){lastTouch=Date.now();},true);
+  /* 바꿔 끼워도 되는 때: 캡처 넣는 중이 아니고, 입력 칸에 커서가 없고, 저장 중인 게 없고, 8초 동안 손대지 않음 */
+  var safe=function(){var a=document.activeElement;return !S.cap&&!(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))&&!(S.wq>0)&&Date.now()-lastTouch>8000;};
+  var bar=function(){if(document.getElementById('updbar'))return;var d=document.createElement('div');d.id='updbar';
+    d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:70;background:#5fb3a8;color:#0d1f1c;padding:10px 14px;display:flex;gap:10px;align-items:center;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,.25)';
+    d.innerHTML='<span style="flex:1">새 화면이 준비됐어요.</span><button type="button" style="border:0;border-radius:8px;padding:7px 12px;font-weight:700;background:#0d1f1c;color:#fff">지금 적용</button>';
+    d.querySelector('button').addEventListener('click',function(){if(S.wq>0){toast('저장이 끝나면 바로 바꿀게요.');var w=setInterval(function(){if(!(S.wq>0)){clearInterval(w);location.reload();}},500);}else location.reload();});
+    document.body.appendChild(d);};
+  var apply=function(){if(safe())location.reload();else bar();};
+  var check=function(gap){if(pending){apply();return;}if(Date.now()-lastCheck<gap)return;lastCheck=Date.now();
+    pageCheck().then(function(r){if(r==='new'){pending=true;apply();}},function(){});};
+  setTimeout(function(){check(0);},1500);
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')setTimeout(function(){check(10*60e3);},800);});
+  setInterval(function(){if(document.visibilityState==='visible')check(30*60e3);},60e3);
 }
 })();
 </script>
