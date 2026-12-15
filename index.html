@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="ledger-build" content="20261215053159-5534c5c6">
+<meta name="ledger-build" content="20261215054820-1a58be23">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>효정한솔 결산</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -838,6 +838,9 @@ function capStruck(gray,b){
 }
 /* 인식 결과(줄·단어·위치)에서 전표를 뽑는다. 카드 앱이 달라도 통하도록 화면 모양이 아니라 줄의 성격으로 가른다:
    날짜 줄(2026.11.16 / 08월31일) → 그 아래 "가맹점 … 금액원" 줄 → 그 아래 "시각 | 카드 | 일시불" 줄. */
+/* 한글 인식으로 읽은 조각이 영문을 깨뜨린 것 같은지: 완성 한글이 없고, 숫자·쉼표만도 아니고, 영문자나 엉뚱한 기호·낱자모가 섞여 있음 */
+function latinBad(t){t=String(t||'').replace(/^[_\s]+|[_\s]+$/g,'');if(t.length<2||/[가-힣]/.test(t)||/^[\d,.\-()]+$/.test(t))return false;
+  return /[A-Za-z&@#$%*<>『』「」\[\]{}|\\~^ㄱ-ㅣＡ-Ｚａ-ｚ]/.test(t);}
 function capParse(data,gray,now,ctx){
   var lines=[];
   (data.blocks||[]).forEach(function(b){(b.paragraphs||[]).forEach(function(p){(p.lines||[]).forEach(function(l){
@@ -919,7 +922,14 @@ function capParse(data,gray,now,ctx){
     /* 금액 글자의 위치: 줄 끝에서부터 금액 문자열이 다 들어올 때까지 */
     var want=amHead+am[0].replace(/\s/g,''),acc='',bx=null;
     for(var i=kept.length-1;i>=0&&acc.length<want.length;i--){var wb=kept[i].bbox;acc=kept[i].text.replace(/\s/g,'')+acc;bx=bx?{x0:Math.min(bx.x0,wb.x0),y0:Math.min(bx.y0,wb.y0),x1:Math.max(bx.x1,wb.x1),y1:Math.max(bx.y1,wb.y1)}:{x0:wb.x0,y0:wb.y0,x1:wb.x1,y1:wb.y1};}
-    var it={d:cur,t:'',m:name,a:parseInt((amHead+am[1]).replace(/[,.]/g,''),10),sub:'',idx:idx,y0:l.y0,y1:l.y1,cancel:!!(bx&&capStruck(gray,bx)),corp:/기업|법인/.test(name)&&!/택시/.test(name),carried:carried};
+    /* 금액 앞 글자 중 한글 없이 영문·기호로 깨진 조각(예: Agoda → "&8003")의 위치. 나중에 영어 인식으로 다시 읽는다. */
+    /* 한글 없는 조각이 이어진 묶음(글자마다 잘린 "&","ㅁ","20"도 한 묶음)을 만들고, 앞뒤의 '-'·'_' 같은 구두점 조각은 뺀 뒤 깨진 영문인지 본다 */
+    var lat=[],run=[],flush=function(){while(run.length&&/^[-_.,|·\s]+$/.test(run[0].text))run.shift();while(run.length&&/^[-_.,|·\s]+$/.test(run[run.length-1].text))run.pop();
+      if(run.length){var raw=run.map(function(w){return w.text;}).join('');if(latinBad(raw)){var g={x0:1e9,y0:1e9,x1:0,y1:0,raw:raw};run.forEach(function(w){var b=w.bbox;g.x0=Math.min(g.x0,b.x0);g.y0=Math.min(g.y0,b.y0);g.x1=Math.max(g.x1,b.x1);g.y1=Math.max(g.y1,b.y1);});lat.push(g);}}run=[];};
+    kept.slice(0,i+1).forEach(function(w){var b=w.bbox,prev=run[run.length-1];
+      if(/[가-힣]/.test(w.text)){flush();return;}
+      if(prev&&b.x0-prev.bbox.x1>=(b.y1-b.y0)*1.2)flush();run.push(w);});flush();
+    var it={d:cur,t:'',m:name,a:parseInt((amHead+am[1]).replace(/[,.]/g,''),10),sub:'',idx:idx,y0:l.y0,y1:l.y1,cancel:!!(bx&&capStruck(gray,bx)),corp:/기업|법인/.test(name)&&!/택시/.test(name),carried:carried,lat:lat};
     items.push(it);last=it;
   });
   /* 캡처 위·아래 끝에서 잘린 줄: 맨 아래 전표가 상세 줄 없이 끝에 걸쳐 있거나(다른 전표들은 상세 줄이 있는데), 맨 위에 이름 없이 상세 줄만 걸린 경우.
@@ -993,6 +1003,40 @@ function capDup(it){
   if(near)return {flag:'이미 넣은 내역 ('+md(near.d)+', 날짜만 다름)'};
   return {flag:''};
 }
+function engOpt(){
+  var o=Object.assign({},ocrPaths().opt),base=window.OCR_BASE||(/^file:\/\/\/android_asset\//.test(location.href)?OCR_APP:'');
+  var cdn={langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng@1.0.0/4.0.0_best_int',gzip:true,cacheMethod:'write'}; /* 한 번 받으면 폰에 저장해 두고 다시 쓴다 */
+  if(!base)return Promise.resolve(Object.assign(o,cdn));
+  return fetch(base+'/eng.traineddata',{method:'HEAD'}).then(function(r){return r.ok?o:Object.assign(o,cdn);},function(){return Object.assign(o,cdn);});
+}
+/* 영어로 다시 읽기는 덤이다: 데이터를 못 받거나 오래 걸리면(25초) 한글 인식 결과 그대로 간다 */
+function capLatin(items,canvas){
+  var jobs=[];items.forEach(function(it){(it.lat||[]).forEach(function(g){jobs.push({it:it,g:g});});});
+  if(!jobs.length)return Promise.resolve(items);
+  var wk=null,snap=items.map(function(it){return it.m;}),over=false;
+  var main=loadOcr().then(engOpt).then(function(opt){return window.Tesseract.createWorker('eng',1,opt);}).then(function(w){wk=w;if(over){try{w.terminate();}catch(e){}return items;}
+    var done=function(){try{w.terminate();}catch(e){}return items;};
+    return w.setParameters({tessedit_pageseg_mode:'7'}).then(function(){
+      var chain=Promise.resolve();
+      jobs.forEach(function(j){chain=chain.then(function(){
+        var g=j.g,h=g.y1-g.y0,ph=Math.round(h*0.35),px=Math.round(h*0.4);
+        var x0=Math.max(0,g.x0-px),y0=Math.max(0,g.y0-ph),x1=Math.min(canvas.width,g.x1+px),y1=Math.min(canvas.height,g.y1+ph);if(x1<=x0||y1<=y0)return;
+        var c=document.createElement('canvas');c.width=(x1-x0)*2;c.height=(y1-y0)*2;var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(canvas,x0,y0,x1-x0,y1-y0,0,0,c.width,c.height);
+        return w.recognize(c).then(function(r){
+          var t=String(r.data.text||'').replace(/\s+/g,' ').trim().replace(/^[-_\s]+|[-_\s]+$/g,''),cf=r.data.confidence||0;
+          /* 깨진 조각보다는 나은지만 본다: 영어 인식의 확신이 아주 낮거나 영문 모양이 아니면 그대로 둔다 */
+          if(cf<35||!/[A-Za-z]/.test(t)||!/^[A-Za-z0-9 .&+'\-]{2,24}$/.test(t))return;
+          var pat=g.raw.replace(/\s/g,'').replace(/^_+|_+$/g,'').split('').map(function(ch){return ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}).join('\\s*');
+          if(!pat)return;var re=new RegExp(pat);if(re.test(j.it.m))j.it.m=capName(j.it.m.replace(re,t));
+        },function(){});});});
+      return chain.then(done,done);
+    },done);
+  }).catch(function(){return items;});
+  var cap=new Promise(function(res){setTimeout(function(){if(main.settled)return;over=true;if(wk){try{wk.terminate();}catch(e){}}
+    items.forEach(function(it,k){it.m=snap[k];});res(items);},25000);});
+  main.then(function(){main.settled=true;});
+  return Promise.race([main,cap]);
+}
 /* 캡처 한 장: 읽어서 줄 목록으로 돌려준다 */
 function capOne(file,ctx){
   return new Promise(function(res,rej){
@@ -1007,11 +1051,12 @@ function capOne(file,ctx){
         runOcr(pre.canvas,function(p){if(S.cap&&S.cap.step==='busy'){S.cap.prog=p;schedule();}}).then(function(data){
           clearTimeout(timer);
           var r=capParse(data,pre.gray,new Date(),ctx);
+          capLatin(r.items,pre.canvas).then(function(){
           r.rows=r.items.map(function(it){
             var dq=it.bad?{flag:''}:capDup(it),dup=dq.flag,flag=it.bad?'금액을 못 읽었어요':dup;
             return {fix:dq.fix||null,on:!it.bad&&!dup,d:it.d,t:it.t,m:it.m,a:it.a==null?'':String(it.a),cid:capCatFor(it.m,it.corp),flag:flag,corp:!!it.corp,inst:it.inst||1,instK:it.instK||0,sub:it.sub||'',carried:!!it.carried,img:capCrop(img,pre.scale,it)};
           });
-          res(r);
+          res(r);});
         },function(){clearTimeout(timer);rej('글자 인식 기능을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.');});
       };
       img.src=rd.result;
