@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="ledger-build" content="20261215051508-ce319ce9">
+<meta name="ledger-build" content="20261215053159-5534c5c6">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>효정한솔 결산</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -893,6 +893,7 @@ function capParse(data,gray,now,ctx){
         else if(cur){items.push({d:cur,t:t,m:prevText,a:null,sub:J,bad:true,idx:idx,y0:lines[idx-1]?Math.min(l.y0,lines[idx-1].y0):l.y0,y1:l.y1,corp:/기업|법인/.test(J)});}
         last=null;prevText='';return;
       }
+      if(last&&idx-last.idx===1&&!last.sub&&/[-−–]$/.test(last.m)&&!/일시불|할부|개월|카드|체크|신용|해외|적립|예정/.test(C)){last.m=capName(last.m+' '+J);last.y1=l.y1;last.idx=idx;prevText='';return;}
       /* 현대카드: 가맹점 줄 아래 "일시불 · 카드이름" / "할부 3개월 · …" 줄 */
       if(last&&idx-last.idx<=2&&!last.sub&&/일시불|할부|개월|카드|체크|신용|해외/.test(C)){
         last.sub=J;last.y1=l.y1;if(/취소/.test(C))last.cancel=true;if(/기업|법인/.test(C))last.corp=true;
@@ -905,12 +906,13 @@ function capParse(data,gray,now,ctx){
     }
     prevText='';
     if(/이용금액|합계|한도|결제예정|청구/.test(J))return;
-    if(/[-−–]\s*$/.test(J.slice(0,am.index)))return;
+    var pre=J.slice(0,am.index);
+    if(/[-−–]$/.test(pre)||/(할인|무이자|혜택|적립|포인트|이용\s*금액|청구\s*할인)\s*[-−–]\s*$/.test(pre)||/^\s*[-−–]\s*$/.test(pre))return;
     /* "17 770 원": 앞 숫자 조각이 금액에 바로 붙어 있으면(가맹점 이름과 금액 사이처럼 떨어져 있지 않으면) 한 금액이다 */
     var amHead='',hm=/(?:^|\s)(\d{1,3}) $/.exec(J.slice(0,am.index));
     if(hm&&/^\d{3}(?:[,.]\d{3})*$/.test(am[1])){for(var q=kept.length-2;q>=0;q--){var qa=kept[q],qb=kept[q+1];
       if(qa.text.trim()===hm[1]&&qb.text.replace(/\s/g,'').indexOf(am[1].slice(0,3))===0){if(qb.bbox.x0-qa.bbox.x1<(qb.bbox.y1-qb.bbox.y0)*0.8)amHead=hm[1];break;}}}
-    var name=capName(J.slice(0,am.index-(amHead?amHead.length+1:0)));if(!name)return;
+    var name=capName(J.slice(0,am.index-(amHead?amHead.length+1:0)));if(!name||/^[-−–\s]+$/.test(name))return;
     if(/^(할인|무이자|혜택|적립|포인트)$/.test(name.replace(/\s/g,'')))return;
     if(!cur){skipNoDate++;return;}
     if(parseInt((amHead+am[1]).replace(/[,.]/g,''),10)===0){skipCancel++;last=null;return;}
